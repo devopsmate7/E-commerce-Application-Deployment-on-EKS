@@ -1,0 +1,237 @@
+# mini-flipkart — local Docker test (run before ECR + Kubernetes)
+# Usage:
+#   docker compose up -d --build
+#   docker compose ps
+#   curl http://localhost/api/products
+#   docker compose logs -f api-gateway
+#   docker compose down -v
+
+name: mini-flipkart
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mini-flipkart-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: ecommerce_db
+      MYSQL_USER: ecommerce_user
+      MYSQL_PASSWORD: Ecommerce@123
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpass"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: mini-flipkart-auth
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+      JWT_SECRET: mini-flipkart-docker-jwt-secret
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    container_name: mini-flipkart-user
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+      JWT_SECRET: mini-flipkart-docker-jwt-secret
+
+  product-service:
+    build:
+      context: .
+      dockerfile: services/product-service/Dockerfile
+    container_name: mini-flipkart-product
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: services/cart-service/Dockerfile
+    container_name: mini-flipkart-cart
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+      JWT_SECRET: mini-flipkart-docker-jwt-secret
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    container_name: mini-flipkart-payment
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: mini-flipkart-notification
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: services/inventory-service/Dockerfile
+    container_name: mini-flipkart-inventory
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+
+  review-service:
+    build:
+      context: .
+      dockerfile: services/review-service/Dockerfile
+    container_name: mini-flipkart-review
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+      JWT_SECRET: mini-flipkart-docker-jwt-secret
+
+  order-service:
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
+    container_name: mini-flipkart-order
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      payment-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+    environment:
+      DB_HOST: mini-flipkart-mysql
+      DB_PORT: "3306"
+      DB_USER: ecommerce_user
+      DB_PASSWORD: Ecommerce@123
+      DB_NAME: ecommerce_db
+      JWT_SECRET: mini-flipkart-docker-jwt-secret
+      PAYMENT_SERVICE_URL: http://mini-flipkart-payment:3006
+      NOTIFICATION_SERVICE_URL: http://mini-flipkart-notification:3008
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: mini-flipkart-gateway
+    restart: unless-stopped
+    depends_on:
+      auth-service:
+        condition: service_started
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      cart-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+      review-service:
+        condition: service_started
+    environment:
+      AUTH_SERVICE_URL: http://mini-flipkart-auth:3001
+      USER_SERVICE_URL: http://mini-flipkart-user:3002
+      PRODUCT_SERVICE_URL: http://mini-flipkart-product:3003
+      CART_SERVICE_URL: http://mini-flipkart-cart:3004
+      ORDER_SERVICE_URL: http://mini-flipkart-order:3005
+      PAYMENT_SERVICE_URL: http://mini-flipkart-payment:3006
+      INVENTORY_SERVICE_URL: http://mini-flipkart-inventory:3007
+      NOTIFICATION_SERVICE_URL: http://mini-flipkart-notification:3008
+      REVIEW_SERVICE_URL: http://mini-flipkart-review:3009
+
+  web:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    container_name: mini-flipkart-web
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_started
+    ports:
+      - "80:80"
+
+volumes:
+  mysql_data:
+
